@@ -95,8 +95,24 @@ export default function ResultsPage({
     );
 
   const handleSaveReview = async (closeCase = false) => {
-    setSavingReview(true);
     setReviewBanner(null);
+    if (clinicalNotes.length > 2000) {
+      setReviewBanner({ type: 'error', text: 'Clinical notes must not exceed 2000 characters.' });
+      return;
+    }
+    if (referralDecision.length > 300) {
+      setReviewBanner({ type: 'error', text: 'Final referral decision must not exceed 300 characters.' });
+      return;
+    }
+    const isOverriding = overrideTier !== screening.triage.effective_tier;
+    if (isOverriding && !overrideReason.trim() && !clinicalNotes.trim()) {
+      setReviewBanner({
+        type: 'error',
+        text: 'Please provide an override justification or clinical note when changing the triage tier.',
+      });
+      return;
+    }
+    setSavingReview(true);
     try {
       const res = await api.submitSpecialistReview(screening.id, {
         clinical_notes: clinicalNotes,

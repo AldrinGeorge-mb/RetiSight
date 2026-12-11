@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { ShieldAlert, Clock, LogOut, RefreshCw } from 'lucide-react';
 import { api, TOKEN_STORAGE_KEY } from '../services/api';
-import { ROLES } from '../services/mockBackend';
+import { ROLES } from '../utils/clinical';
 
 const AuthContext = createContext(null);
 
@@ -165,10 +165,6 @@ export function AuthProvider({ children }) {
     isWorker: user?.role === ROLES.WORKER,
     isOphthalmologist: user?.role === ROLES.OPHTHALMOLOGIST,
     isAdmin: user?.role === ROLES.ADMIN,
-    triggerTimeoutPreview: () => {
-      setCountdownSec(45);
-      setShowTimeoutModal(true);
-    },
   };
 
   return (

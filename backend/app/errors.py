@@ -17,18 +17,21 @@ class AppError(Exception):
         error_code: str,
         message: str,
         field_errors: dict[str, str] | None = None,
+        extra: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(message)
         self.status_code = status_code
         self.error_code = error_code
         self.message = message
         self.field_errors = field_errors
+        self.extra = extra
 
 
 def _build_error_body(
     error_code: str,
     message: str,
     field_errors: dict[str, str] | None = None,
+    extra: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     body: dict[str, Any] = {
         "error_code": error_code,
@@ -36,6 +39,8 @@ def _build_error_body(
     }
     if field_errors:
         body["field_errors"] = field_errors
+    if extra:
+        body.update(extra)
     return body
 
 
@@ -46,7 +51,7 @@ def register_exception_handlers(app: FastAPI) -> None:
     async def handle_app_error(_request: Request, exc: AppError) -> JSONResponse:
         return JSONResponse(
             status_code=exc.status_code,
-            content=_build_error_body(exc.error_code, exc.message, exc.field_errors),
+            content=_build_error_body(exc.error_code, exc.message, exc.field_errors, exc.extra),
         )
 
     @app.exception_handler(RequestValidationError)

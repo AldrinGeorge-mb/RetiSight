@@ -7,13 +7,9 @@ import {
   AlertTriangle,
   CheckCircle2,
   RefreshCw,
-  ChevronDown,
-  ChevronUp,
-  Sparkles,
   ShieldCheck,
   FileWarning,
   Clock,
-  Sliders,
   ArrowRight,
   Ban,
 } from 'lucide-react';
@@ -23,89 +19,11 @@ import RiskBadge from '../components/RiskBadge';
 
 const PIPELINE_STAGES = [
   { id: 1, label: '1. Upload' },
-  { id: 2, label: '2. IQA Gatekeeper (U-Net)' },
+  { id: 2, label: '2. IQA Gatekeeper' },
   { id: 3, label: '3. Preprocessing (FOV Crop & CLAHE)' },
-  { id: 4, label: '4. Multi-Label CNN & Grad-CAM' },
-  { id: 5, label: '5. PDF Report' },
+  { id: 4, label: '4. Multi-Label Screening & Grad-CAM' },
+  { id: 5, label: '5. Clinical Report' },
 ];
-
-const PROTOTYPE_SCENARIOS = [
-  { id: 'AUTO', label: 'Auto (Default Quality Pass)' },
-  { id: 'HIGH_RISK_DR_GLAUCOMA', label: 'Accept (High Risk DR+Glaucoma)' },
-  { id: 'LOW_RISK_NSF', label: 'Accept (No Significant Finding)' },
-  { id: 'IQA_BLUR', label: 'Reject (IQA_BLUR)' },
-  { id: 'IQA_GLARE', label: 'Reject (IQA_GLARE)' },
-  { id: 'IQA_LOW_LIGHT', label: 'Reject (IQA_LOW_LIGHT)' },
-  { id: 'IQA_FOV_NOT_FOUND', label: 'Reject (IQA_FOV_NOT_FOUND)' },
-  { id: 'TIMEOUT_504', label: 'Error (504 Timeout)' },
-];
-
-// Generates a crisp data URL of a simulated 20D fundus capture for preview/burst testing
-function generateSimulatedFundusDataUrl(label = '20D Fundus Frame', tint = '#7c2d12', blur = false, glare = false) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 480;
-  canvas.height = 480;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#070b14';
-  ctx.fillRect(0, 0, 480, 480);
-
-  if (blur) {
-    ctx.filter = 'blur(5px)';
-  }
-
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(240, 240, 196, 0, Math.PI * 2);
-  ctx.clip();
-
-  const grad = ctx.createRadialGradient(220, 220, 30, 240, 240, 200);
-  grad.addColorStop(0, '#c2410c');
-  grad.addColorStop(0.6, tint);
-  grad.addColorStop(1, '#3b0a04');
-  ctx.fillStyle = grad;
-  ctx.fillRect(40, 40, 400, 400);
-
-  // Optic disc
-  const discGrad = ctx.createRadialGradient(170, 235, 4, 170, 235, 34);
-  discGrad.addColorStop(0, '#fef3c7');
-  discGrad.addColorStop(0.7, '#fdba74');
-  discGrad.addColorStop(1, 'rgba(251,146,60,0)');
-  ctx.fillStyle = discGrad;
-  ctx.beginPath();
-  ctx.arc(170, 235, 34, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Vessels
-  ctx.strokeStyle = 'rgba(105, 12, 12, 0.8)';
-  ctx.lineWidth = 3;
-  [
-    [170, 235, 220, 150, 320, 125],
-    [170, 235, 230, 315, 335, 340],
-    [170, 235, 110, 160, 85, 120],
-    [170, 235, 120, 310, 95, 355],
-  ].forEach(([x0, y0, cx, cy, x1, y1]) => {
-    ctx.beginPath();
-    ctx.moveTo(x0, y0);
-    ctx.quadraticCurveTo(cx, cy, x1, y1);
-    ctx.stroke();
-  });
-
-  if (glare) {
-    const glareGrad = ctx.createRadialGradient(250, 190, 8, 250, 190, 95);
-    glareGrad.addColorStop(0, 'rgba(255,255,255,0.95)');
-    glareGrad.addColorStop(0.5, 'rgba(255,255,255,0.55)');
-    glareGrad.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = glareGrad;
-    ctx.fillRect(140, 90, 220, 200);
-  }
-
-  ctx.restore();
-  ctx.filter = 'none';
-  ctx.fillStyle = 'rgba(255,255,255,0.75)';
-  ctx.font = 'bold 13px sans-serif';
-  ctx.fillText(label, 20, 458);
-  return canvas.toDataURL('image/jpeg', 0.9);
-}
 
 export default function ScreeningPage({ prefillContext, onScreeningComplete }) {
   const { user, settings } = useAuth();
@@ -122,10 +40,6 @@ export default function ScreeningPage({ prefillContext, onScreeningComplete }) {
   const [burstFrames, setBurstFrames] = useState([]); // [{ id, name, size, type, previewUrl, sharpness, glare, score }]
   const [selectedBurstId, setSelectedBurstId] = useState(null);
   const [dragActive, setDragActive] = useState(false);
-
-  // Prototype Test Panel
-  const [testPanelOpen, setTestPanelOpen] = useState(true);
-  const [simulationMode, setSimulationMode] = useState('AUTO');
 
   // Pipeline & Errors
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -191,6 +105,33 @@ export default function ScreeningPage({ prefillContext, onScreeningComplete }) {
       }
     });
 
+  const validateImageFile = (file) => {
+    if (!file) return { status: 422, code: 'IMAGE_REQUIRED', message: 'Please select a JPEG or PNG image.' };
+    const ext = (file.name || '').split('.').pop().toLowerCase();
+    const mime = (file.type || '').toLowerCase();
+    const allowedMimes = ['image/jpeg', 'image/jpg', 'image/png'];
+    const allowedExts = ['jpg', 'jpeg', 'png'];
+    if (!allowedMimes.includes(mime) && !allowedExts.includes(ext)) {
+      const isHeic = ext === 'heic' || ext === 'heif' || mime.includes('heic');
+      return {
+        status: 415,
+        code: 'UNSUPPORTED_MEDIA_TYPE',
+        message: isHeic
+          ? 'Unsupported file type (.HEIC). Apple HEIC/HEIF images are not supported. Please convert or capture as JPEG or PNG.'
+          : `Unsupported media type (${file.type || ext || 'unknown'}). Only JPEG and PNG retinal fundus images are accepted.`,
+      };
+    }
+    const maxBytes = (settings.maxFileSizeMb || 10) * 1024 * 1024;
+    if (file.size > maxBytes) {
+      return {
+        status: 413,
+        code: 'PAYLOAD_TOO_LARGE',
+        message: `Image file (${(file.size / (1024 * 1024)).toFixed(2)} MB) exceeds the ${settings.maxFileSizeMb} MB limit.`,
+      };
+    }
+    return null;
+  };
+
   const handleSingleFileSelected = async (file) => {
     if (!file) return;
     setHttpError(null);
@@ -198,6 +139,7 @@ export default function ScreeningPage({ prefillContext, onScreeningComplete }) {
     setPipelineStage(0);
     setPipelineErrorStage(null);
 
+    const fileErr = validateImageFile(file);
     const previewUrl = await readFileAsPreview(file);
     setSelectedFile({
       name: file.name,
@@ -205,20 +147,10 @@ export default function ScreeningPage({ prefillContext, onScreeningComplete }) {
       type: file.type,
       previewUrl,
     });
-  };
-
-  const handleLoadSampleSingle = () => {
-    setHttpError(null);
-    setIqaRejection(null);
-    setPipelineStage(0);
-    setPipelineErrorStage(null);
-    const dataUrl = generateSimulatedFundusDataUrl(`Sample 20D Capture (${eyeSide})`);
-    setSelectedFile({
-      name: `${selectedPatientId || 'SAMPLE'}_${eyeSide}_20D_capture.jpg`,
-      size: 1840000,
-      type: 'image/jpeg',
-      previewUrl: dataUrl,
-    });
+    if (fileErr) {
+      setPipelineErrorStage(1);
+      setHttpError(fileErr);
+    }
   };
 
   const handleBurstFilesSelected = async (fileList) => {
@@ -251,55 +183,6 @@ export default function ScreeningPage({ prefillContext, onScreeningComplete }) {
     setSelectedBurstId(best.id);
   };
 
-  const handleLoadSampleBurst = () => {
-    setHttpError(null);
-    setIqaRejection(null);
-    const frames = [
-      {
-        id: 'b_1',
-        name: `${selectedPatientId || 'PT'}_${eyeSide}_burst_01.jpg`,
-        size: 1410000,
-        type: 'image/jpeg',
-        previewUrl: generateSimulatedFundusDataUrl('Frame 1 (Motion Blur)', '#7c2d12', true, false),
-        sharpness: 41,
-        glare: 8,
-        score: 36,
-      },
-      {
-        id: 'b_2',
-        name: `${selectedPatientId || 'PT'}_${eyeSide}_burst_02.jpg`,
-        size: 1920000,
-        type: 'image/jpeg',
-        previewUrl: generateSimulatedFundusDataUrl('Frame 2 (Sharpest)', '#9a3412', false, false),
-        sharpness: 93,
-        glare: 3,
-        score: 91,
-      },
-      {
-        id: 'b_3',
-        name: `${selectedPatientId || 'PT'}_${eyeSide}_burst_03.jpg`,
-        size: 1680000,
-        type: 'image/jpeg',
-        previewUrl: generateSimulatedFundusDataUrl('Frame 3 (Lens Glare)', '#9a3412', false, true),
-        sharpness: 76,
-        glare: 34,
-        score: 52,
-      },
-      {
-        id: 'b_4',
-        name: `${selectedPatientId || 'PT'}_${eyeSide}_burst_04.jpg`,
-        size: 1790000,
-        type: 'image/jpeg',
-        previewUrl: generateSimulatedFundusDataUrl('Frame 4 (Acceptable)', '#9a3412', false, false),
-        sharpness: 79,
-        glare: 7,
-        score: 74,
-      },
-    ];
-    setBurstFrames(frames);
-    setSelectedBurstId('b_2');
-  };
-
   const activeFile =
     captureTab === 'single'
       ? selectedFile
@@ -307,10 +190,7 @@ export default function ScreeningPage({ prefillContext, onScreeningComplete }) {
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  const runScreeningPipeline = async (overrideFileMeta = null, overrideSimMode = null) => {
-    const fileToSubmit = overrideFileMeta || activeFile;
-    const simModeToUse = overrideSimMode || simulationMode;
-
+  const runScreeningPipeline = async () => {
     if (settings.modelFaultSimulated) {
       setHttpError({
         status: 500,
@@ -321,7 +201,7 @@ export default function ScreeningPage({ prefillContext, onScreeningComplete }) {
     }
 
     if (!selectedPatientId) {
-      setHttpError({ status: 422, code: 'PATIENT_REQUIRED', message: 'Please select a patient record first.' });
+      setHttpError({ status: 422, code: 'PATIENT_REQUIRED', message: 'Please select a registered patient record first.' });
       return;
     }
     if (!consentConfirmed) {
@@ -332,12 +212,18 @@ export default function ScreeningPage({ prefillContext, onScreeningComplete }) {
       });
       return;
     }
-    if (!fileToSubmit) {
+    if (!activeFile) {
       setHttpError({
         status: 422,
         code: 'IMAGE_REQUIRED',
-        message: 'Please capture, upload, or load a sample retinal fundus image first.',
+        message: 'Please capture or upload a retinal fundus JPEG/PNG image first.',
       });
+      return;
+    }
+    const clientFileErr = validateImageFile(activeFile);
+    if (clientFileErr) {
+      setPipelineErrorStage(1);
+      setHttpError(clientFileErr);
       return;
     }
 
@@ -346,59 +232,42 @@ export default function ScreeningPage({ prefillContext, onScreeningComplete }) {
     setIqaRejection(null);
     setPipelineErrorStage(null);
     setPipelineStage(1);
-    setUploadProgress(25);
+    setUploadProgress(35);
 
     try {
-      await sleep(220);
-      setUploadProgress(70);
       await sleep(180);
-      setUploadProgress(100);
-
-      // Stage 2: IQA Gatekeeper
+      setUploadProgress(80);
       setPipelineStage(2);
-      await sleep(320);
 
-      // Call simulated backend (validates 415/413/400/504/500)
-      const responsePromise = api.runScreening({
+      const res = await api.runScreening({
         patient_id: selectedPatientId,
         eye_side: eyeSide,
         consent_confirmed: consentConfirmed,
         consent_timestamp: consentInfo?.confirmed_at || new Date().toISOString(),
         source_type: captureTab === 'burst' ? 'Burst Best-Frame (Beta)' : 'Smartphone 20D Capture',
-        simulation_mode: simModeToUse,
         fileMeta: {
-          name: fileToSubmit.name,
-          size: fileToSubmit.size,
-          type: fileToSubmit.type,
+          name: activeFile.name,
+          size: activeFile.size,
+          type: activeFile.type,
         },
-        custom_data_url: fileToSubmit.previewUrl || null,
+        custom_data_url: activeFile.previewUrl || null,
       });
 
-      // Animate stages 3 -> 4 -> 5 for accepted flows or pause at stage 4 for 504
-      if (simModeToUse === 'TIMEOUT_504') {
-        setPipelineStage(3);
-        await sleep(250);
-        setPipelineStage(4);
-        await responsePromise; // will throw 504
-      } else if (!['IQA_BLUR', 'IQA_GLARE', 'IQA_LOW_LIGHT', 'IQA_FOV_NOT_FOUND'].includes(simModeToUse)) {
-        const res = await responsePromise;
-        setPipelineStage(3);
-        await sleep(260);
-        setPipelineStage(4);
-        await sleep(300);
-        setPipelineStage(5);
-        await sleep(220);
-        onScreeningComplete(res.data);
-      } else {
-        await responsePromise; // will throw HTTP 400 with screening record
-      }
+      setUploadProgress(100);
+      setPipelineStage(3);
+      await sleep(180);
+      setPipelineStage(4);
+      await sleep(180);
+      setPipelineStage(5);
+      await sleep(150);
+      onScreeningComplete(res.data);
     } catch (err) {
       const status = err?.response?.status || 500;
       const data = err?.response?.data || {};
       const code = data.error_code || 'PIPELINE_ERROR';
       const message = data.message || 'Screening pipeline failed.';
 
-      if (status === 415 || status === 413) {
+      if (status === 415 || status === 413 || status === 422) {
         setPipelineErrorStage(1);
       } else if (status === 400 && data.screening) {
         setPipelineErrorStage(2);
@@ -435,7 +304,7 @@ export default function ScreeningPage({ prefillContext, onScreeningComplete }) {
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-900">New Eye Screening Session</h1>
           <p className="text-sm text-slate-600 mt-0.5">
-            1 Session = 1 Eye (OD or OS) • U-Net IQA Gatekeeper runs before EfficientNet-B3 classification.
+            1 Session = 1 Eye (OD or OS) • Upload a retinal fundus image for quality check and screening storage.
           </p>
         </div>
       </div>
@@ -450,90 +319,11 @@ export default function ScreeningPage({ prefillContext, onScreeningComplete }) {
           <div>
             <div className="font-bold text-sm">AI Model Offline • Screening Halted (HTTP 500 Guard)</div>
             <p className="text-xs sm:text-sm mt-0.5">
-              Screening is temporarily unavailable because an AI model is offline. Contact your Administrator or
-              disable &ldquo;Simulate Model Fault&rdquo; in Admin Console → System Monitoring.
+              Screening is temporarily unavailable because an AI model is offline. Contact your Administrator.
             </p>
           </div>
         </div>
       )}
-
-      {/* Collapsible Prototype Test Panel */}
-      <section className="bg-slate-900 text-slate-100 rounded-2xl border border-slate-700 overflow-hidden shadow-sm">
-        <button
-          type="button"
-          onClick={() => setTestPanelOpen(!testPanelOpen)}
-          className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-slate-800/70 transition cursor-pointer"
-        >
-          <div className="flex items-center gap-2">
-            <Sliders className="w-4 h-4 text-teal-400" />
-            <span className="text-xs sm:text-sm font-bold tracking-wide">
-              Prototype Test Panel (Reviewer Simulation Controls)
-            </span>
-            <span className="text-[11px] px-2 py-0.5 rounded-full bg-teal-500/20 text-teal-300 border border-teal-400/30">
-              Active: {PROTOTYPE_SCENARIOS.find((s) => s.id === simulationMode)?.label}
-            </span>
-          </div>
-          {testPanelOpen ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
-        </button>
-
-        {testPanelOpen && (
-          <div className="px-4 pb-4 pt-1 border-t border-slate-800 space-y-3">
-            <p className="text-xs text-slate-400">
-              Select the AI / IQA pipeline outcome to simulate upon submission, or trigger HTTP 415/413 validation tests:
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {PROTOTYPE_SCENARIOS.map((sc) => (
-                <button
-                  key={sc.id}
-                  type="button"
-                  onClick={() => setSimulationMode(sc.id)}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
-                    simulationMode === sc.id
-                      ? 'bg-teal-600 border-teal-400 text-white'
-                      : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
-                  }`}
-                >
-                  {sc.label}
-                </button>
-              ))}
-            </div>
-            <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center gap-2">
-              <span className="text-[11px] text-slate-400 font-semibold">Quick File Rejection Tests:</span>
-              <button
-                type="button"
-                disabled={running || settings.modelFaultSimulated}
-                onClick={() =>
-                  runScreeningPipeline(
-                    { name: 'iphone_fundus_capture.heic', size: 1500000, type: 'image/heic', previewUrl: null },
-                    'AUTO'
-                  )
-                }
-                className="px-2.5 py-1 rounded-lg bg-amber-900/60 hover:bg-amber-800/70 border border-amber-700 text-amber-200 text-[11px] font-semibold cursor-pointer disabled:opacity-50"
-              >
-                Test .HEIC (HTTP 415)
-              </button>
-              <button
-                type="button"
-                disabled={running || settings.modelFaultSimulated}
-                onClick={() =>
-                  runScreeningPipeline(
-                    {
-                      name: 'uncompressed_fundus_raw.png',
-                      size: (settings.maxFileSizeMb + 4) * 1024 * 1024,
-                      type: 'image/png',
-                      previewUrl: null,
-                    },
-                    'AUTO'
-                  )
-                }
-                className="px-2.5 py-1 rounded-lg bg-amber-900/60 hover:bg-amber-800/70 border border-amber-700 text-amber-200 text-[11px] font-semibold cursor-pointer disabled:opacity-50"
-              >
-                Test Oversized {settings.maxFileSizeMb + 4}MB (HTTP 413)
-              </button>
-            </div>
-          </div>
-        )}
-      </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Left Column: Patient, Eye Side, Consent, Image Acquisition */}
@@ -545,18 +335,24 @@ export default function ScreeningPage({ prefillContext, onScreeningComplete }) {
                 <label htmlFor="scr-patient" className="block text-xs font-bold text-slate-700 mb-1.5">
                   Patient (Pseudonymous ID)
                 </label>
-                <select
-                  id="scr-patient"
-                  value={selectedPatientId}
-                  onChange={(e) => setSelectedPatientId(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-600"
-                >
-                  {patients.map((pt) => (
-                    <option key={pt.id} value={pt.id}>
-                      {pt.id} — {pt.full_name} ({pt.age}y, {pt.gender})
-                    </option>
-                  ))}
-                </select>
+                {patients.length === 0 ? (
+                  <div className="p-2.5 rounded-xl border border-amber-200 bg-amber-50 text-xs text-amber-900">
+                    No patients registered yet. Register a patient in <strong>Patients &amp; Consent</strong> first.
+                  </div>
+                ) : (
+                  <select
+                    id="scr-patient"
+                    value={selectedPatientId}
+                    onChange={(e) => setSelectedPatientId(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-600"
+                  >
+                    {patients.map((pt) => (
+                      <option key={pt.id} value={pt.id}>
+                        {pt.id} — {pt.full_name} ({pt.age}y, {pt.gender})
+                      </option>
+                    ))}
+                  </select>
+                )}
                 {selectedPatient && (
                   <p className="text-[11px] text-slate-500 mt-1 truncate">
                     History: {selectedPatient.medical_history || 'None recorded'}
@@ -623,7 +419,6 @@ export default function ScreeningPage({ prefillContext, onScreeningComplete }) {
 
           {/* Image Acquisition Card */}
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-4">
-            {/* Tabs */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
               <div className="flex gap-2">
                 <button
@@ -658,7 +453,6 @@ export default function ScreeningPage({ prefillContext, onScreeningComplete }) {
 
             {captureTab === 'single' ? (
               <div className="space-y-4">
-                {/* Drag & Drop + Mobile Camera + Gallery Buttons */}
                 <div
                   onDragOver={(e) => {
                     e.preventDefault();
@@ -679,7 +473,7 @@ export default function ScreeningPage({ prefillContext, onScreeningComplete }) {
                     Drag &amp; drop a retinal fundus image here, or choose a capture source
                   </p>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Accepts JPEG (.jpg, .jpeg) and PNG (.png). HEIC/other formats are rejected (HTTP 415).
+                    Accepts JPEG (.jpg, .jpeg) and PNG (.png). Other formats (e.g. .HEIC) are rejected (HTTP 415).
                   </p>
 
                   <div className="mt-4 flex flex-wrap justify-center gap-2.5">
@@ -714,19 +508,9 @@ export default function ScreeningPage({ prefillContext, onScreeningComplete }) {
                       <Upload className="w-4 h-4" />
                       Gallery / File Picker
                     </button>
-
-                    <button
-                      type="button"
-                      onClick={handleLoadSampleSingle}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-900 text-xs font-semibold cursor-pointer"
-                    >
-                      <Sparkles className="w-4 h-4" />
-                      Load Sample 20D Frame
-                    </button>
                   </div>
                 </div>
 
-                {/* Single Image Preview */}
                 {selectedFile && (
                   <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-100 flex flex-col sm:flex-row items-center gap-4">
                     <div className="w-32 h-32 rounded-xl overflow-hidden bg-slate-900 border border-slate-700 shrink-0 flex items-center justify-center">
@@ -760,13 +544,12 @@ export default function ScreeningPage({ prefillContext, onScreeningComplete }) {
                 )}
               </div>
             ) : (
-              /* Burst / Best-Frame (Beta) */
               <div className="space-y-4">
                 <div className="p-4 rounded-xl bg-indigo-50/70 border border-indigo-200 text-xs text-indigo-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <div className="font-bold">Burst Best-Frame Selector (Beta)</div>
                     <p className="mt-0.5 text-indigo-800">
-                      Upload multiple burst frames; RetiSight scores sharpness &amp; glare per frame and auto-selects the
+                      Select multiple burst frames; RetiSight scores sharpness &amp; glare per frame and auto-selects the
                       cleanest candidate for IQA.
                     </p>
                   </div>
@@ -785,13 +568,6 @@ export default function ScreeningPage({ prefillContext, onScreeningComplete }) {
                       className="px-3 py-2 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white font-semibold cursor-pointer"
                     >
                       Select Burst Files
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleLoadSampleBurst}
-                      className="px-3 py-2 rounded-xl bg-white border border-indigo-300 text-indigo-900 font-semibold hover:bg-indigo-100 cursor-pointer"
-                    >
-                      Simulate 4-Frame Burst
                     </button>
                   </div>
                 </div>
@@ -835,7 +611,6 @@ export default function ScreeningPage({ prefillContext, onScreeningComplete }) {
               </div>
             )}
 
-            {/* Submit Button */}
             <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
               <div className="text-xs text-slate-500">
                 Patient: <strong className="font-mono">{selectedPatientId || 'None'}</strong> • Eye:{' '}
@@ -843,8 +618,8 @@ export default function ScreeningPage({ prefillContext, onScreeningComplete }) {
               </div>
               <button
                 type="button"
-                disabled={running || settings.modelFaultSimulated}
-                onClick={() => runScreeningPipeline()}
+                disabled={running || settings.modelFaultSimulated || patients.length === 0}
+                onClick={runScreeningPipeline}
                 className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-bold shadow-sm transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 {running ? (
@@ -854,7 +629,7 @@ export default function ScreeningPage({ prefillContext, onScreeningComplete }) {
                   </>
                 ) : (
                   <>
-                    Run IQA &amp; AI Screening
+                    Run IQA &amp; Screening
                     <ArrowRight className="w-4 h-4" />
                   </>
                 )}
@@ -867,13 +642,12 @@ export default function ScreeningPage({ prefillContext, onScreeningComplete }) {
         <div className="lg:col-span-5 space-y-5">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold text-slate-900">5-Stage AI Screening Pipeline</h2>
+              <h2 className="text-base font-bold text-slate-900">5-Stage Screening Pipeline</h2>
               {running && (
                 <span className="text-xs font-semibold text-teal-700 tabular-nums">Upload {uploadProgress}%</span>
               )}
             </div>
 
-            {/* Upload Progress Bar */}
             <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
               <div
                 className={`h-full transition-all duration-300 ${
@@ -934,7 +708,6 @@ export default function ScreeningPage({ prefillContext, onScreeningComplete }) {
             </ol>
           </div>
 
-          {/* HTTP Error Banner (415, 413, 504, 422, 500) */}
           {httpError && !iqaRejection && (
             <div
               role="alert"
@@ -959,18 +732,17 @@ export default function ScreeningPage({ prefillContext, onScreeningComplete }) {
                   <span className="text-xs text-rose-800">Session NOT marked complete.</span>
                   <button
                     type="button"
-                    onClick={() => runScreeningPipeline(null, 'AUTO')}
+                    onClick={runScreeningPipeline}
                     className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold cursor-pointer"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
-                    Retry Inference
+                    Retry
                   </button>
                 </div>
               )}
             </div>
           )}
 
-          {/* IQA Rejection Panel (HTTP 400 — Strictly Not Assessable) */}
           {iqaRejection && (
             <div
               role="alert"
@@ -982,7 +754,7 @@ export default function ScreeningPage({ prefillContext, onScreeningComplete }) {
                     HTTP 400 • {iqaRejection.iqa.code}
                   </span>
                   <h3 className="text-base font-bold text-slate-900 mt-1.5">
-                    Halted by U-Net IQA Gatekeeper
+                    Halted by IQA Gatekeeper
                   </h3>
                 </div>
                 <RiskBadge tier="Not Assessable" />
@@ -1021,11 +793,6 @@ export default function ScreeningPage({ prefillContext, onScreeningComplete }) {
                   </div>
                 </div>
               </div>
-
-              <p className="text-[11px] text-slate-500">
-                CNN classification was <strong>not executed</strong>. Record <code className="font-mono">{iqaRejection.id}</code>{' '}
-                is logged strictly as <strong>Not Assessable</strong> (never Low Risk).
-              </p>
 
               <button
                 type="button"

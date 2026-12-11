@@ -14,7 +14,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { api } from '../services/api';
-import { calculateAgeFromDOB } from '../services/mockBackend';
+import { calculateAgeFromDOB } from '../utils/clinical';
 import { useAuth } from '../context/AuthContext';
 
 const EMPTY_FORM = {
@@ -88,11 +88,58 @@ export default function PatientsPage({ onStartScreening }) {
     setFormOpen(true);
   };
 
+  const validatePatientForm = () => {
+    const errors = {};
+    const name = (formData.full_name || '').trim();
+    if (name.length < 2 || name.length > 120) {
+      errors.full_name = 'Full name is required (2–120 characters).';
+    } else if (/^\d+$/.test(name)) {
+      errors.full_name = 'Full name cannot be numbers only.';
+    }
+
+    if (!formData.dob) {
+      errors.dob = 'Date of birth is required.';
+    } else {
+      const dobDate = new Date(formData.dob);
+      const today = new Date();
+      if (Number.isNaN(dobDate.getTime())) {
+        errors.dob = 'Enter a valid date of birth.';
+      } else if (dobDate > today) {
+        errors.dob = 'Date of birth cannot be in the future.';
+      } else if (today.getFullYear() - dobDate.getFullYear() > 130) {
+        errors.dob = 'Date of birth is out of valid range.';
+      }
+    }
+
+    if (!['Female', 'Male', 'Other'].includes(formData.gender)) {
+      errors.gender = 'Please select a valid gender.';
+    }
+
+    const phone = (formData.phone || '').trim();
+    const digits = phone.replace(/\D/g, '');
+    if (!/^[0-9+\-\s()]{7,20}$/.test(phone) || digits.length < 7 || digits.length > 15) {
+      errors.phone = 'Valid contact phone number is required (7–15 digits).';
+    }
+
+    if ((formData.address || '').length > 300) {
+      errors.address = 'Address must not exceed 300 characters.';
+    }
+    if ((formData.medical_history || '').length > 2000) {
+      errors.medical_history = 'Medical history must not exceed 2000 characters.';
+    }
+    return errors;
+  };
+
   const handleFormSubmit = async (e) => {
     e.preventDefault();
+    setApiError(null);
+    const clientErrors = validatePatientForm();
+    if (Object.keys(clientErrors).length > 0) {
+      setFieldErrors(clientErrors);
+      return;
+    }
     setSaving(true);
     setFieldErrors({});
-    setApiError(null);
     try {
       if (editingPatient) {
         await api.updatePatient(editingPatient.id, formData);
@@ -489,6 +536,7 @@ export default function PatientsPage({ onStartScreening }) {
                   placeholder="Village / Street, District, State"
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-600"
                 />
+                {fieldErrors.address && <p className="text-xs text-rose-600 mt-1">{fieldErrors.address}</p>}
               </div>
 
               <div>
@@ -503,6 +551,9 @@ export default function PatientsPage({ onStartScreening }) {
                   placeholder="Diabetes duration, hypertension, glaucoma family history, visual symptoms..."
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-600"
                 />
+                {fieldErrors.medical_history && (
+                  <p className="text-xs text-rose-600 mt-1">{fieldErrors.medical_history}</p>
+                )}
               </div>
 
               <div className="pt-2 flex justify-end gap-2">

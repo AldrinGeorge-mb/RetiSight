@@ -16,7 +16,7 @@ def get_client() -> MongoClient:
         _client = MongoClient(
             settings.mongo_uri,
             tz_aware=True,
-            serverSelectionTimeoutMS=3000,
+            serverSelectionTimeoutMS=10000,
         )
     return _client
 

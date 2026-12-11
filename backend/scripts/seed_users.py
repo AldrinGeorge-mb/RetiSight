@@ -1,4 +1,4 @@
-"""Idempotent MongoDB index and demo user seeder (PyMongo + stdlib only)."""
+"""Idempotent MongoDB index and account seeder (PyMongo + stdlib only)."""
 
 import os
 from pathlib import Path
@@ -26,41 +26,33 @@ def _get_seed_password(env_key: str) -> str:
 SEED_ACCOUNTS = [
     {
         "_id": "usr_worker_01",
-        "full_name": "Priya Nair, RN",
-        "email": "worker@retisight.org",
+        "full_name": "Healthcare Worker",
+        "email": "healthcare",
         "password_env": "SEED_WORKER_PASSWORD",
         "role": "Healthcare Worker",
-        "facility": "Rural Community Clinic - Wardha",
+        "facility": "Primary Clinic",
     },
     {
         "_id": "usr_doctor_01",
-        "full_name": "Dr. Arvind Menon, MD",
-        "email": "doctor@retisight.org",
+        "full_name": "Ophthalmologist",
+        "email": "ophthalmologist",
         "password_env": "SEED_DOCTOR_PASSWORD",
         "role": "Ophthalmologist",
-        "facility": "Regional Eye Institute Tele-Hub",
+        "facility": "Eye Tele-Hub",
     },
     {
         "_id": "usr_admin_01",
-        "full_name": "Sanjay Kulkarni",
-        "email": "admin@retisight.org",
+        "full_name": "Administrator",
+        "email": "admin",
         "password_env": "SEED_ADMIN_PASSWORD",
         "role": "Administrator",
-        "facility": "RetiSight Central Operations",
-    },
-    {
-        "_id": "usr_worker_02",
-        "full_name": "Kiran Deshmukh, CHW",
-        "email": "kiran.chw@retisight.org",
-        "password_env": "SEED_CHW_PASSWORD",
-        "role": "Healthcare Worker",
-        "facility": "Primary Health Center - Hingna",
+        "facility": "RetiSight Operations",
     },
 ]
 
 
 def seed() -> None:
-    """Create indexes and insert missing clinical seed accounts idempotently."""
+    """Create indexes and insert missing clinical accounts idempotently."""
     load_dotenv_into_environ()
     settings = get_settings()
     db = get_db()
@@ -72,18 +64,18 @@ def seed() -> None:
 
     try:
         for account in SEED_ACCOUNTS:
-            email = account["email"].strip().lower()
-            existing = db["users"].find_one({"email": email})
+            username = account["email"].strip().lower()
+            existing = db["users"].find_one({"email": username})
             if existing:
                 skipped += 1
-                print(f"SKIP  {email} (already exists as {existing['_id']})")
+                print(f"SKIP  {username} (already exists as {existing['_id']})")
                 continue
 
             password = _get_seed_password(account["password_env"])
             doc = {
                 "_id": account["_id"],
                 "full_name": account["full_name"],
-                "email": email,
+                "email": username,
                 "password_hash": hash_password(password),
                 "role": account["role"],
                 "facility": account["facility"],
@@ -96,7 +88,7 @@ def seed() -> None:
             }
             db["users"].insert_one(doc)
             inserted += 1
-            print(f"SEED  {email} ({account['role']})")
+            print(f"SEED  {username} ({account['role']})")
 
         print(
             f"Done seeding database '{settings.db_name}': {inserted} inserted, {skipped} existing."
@@ -107,4 +99,3 @@ def seed() -> None:
 
 if __name__ == "__main__":
     seed()
-

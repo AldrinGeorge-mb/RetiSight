@@ -15,7 +15,7 @@ import {
   AlertOctagon,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { ROLES } from '../services/mockBackend';
+import { ROLES } from '../utils/clinical';
 
 const NAV_ITEMS = [
   {
@@ -77,7 +77,7 @@ export function ForbiddenScreen({ currentRoute, userRole, onNavigateDefault }) {
 }
 
 export default function Layout({ activePage, onNavigate, onOpenGuide, children }) {
-  const { user, settings, logout, triggerTimeoutPreview } = useAuth();
+  const { user, settings, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const visibleNav = NAV_ITEMS.filter((item) => item.roles.includes(user?.role));
@@ -150,15 +150,10 @@ export default function Layout({ activePage, onNavigate, onOpenGuide, children }
               <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-teal-900/70 text-teal-200 border border-teal-700/60">
                 {user?.role}
               </span>
-              <button
-                type="button"
-                onClick={triggerTimeoutPreview}
-                title="Preview inactivity timeout modal"
-                className="text-[11px] text-slate-400 hover:text-teal-300 inline-flex items-center gap-1 cursor-pointer"
-              >
+              <span className="text-[11px] text-slate-400 inline-flex items-center gap-1">
                 <Clock className="w-3 h-3" />
                 {settings?.sessionTimeoutMinutes}m
-              </button>
+              </span>
             </div>
           </div>
 

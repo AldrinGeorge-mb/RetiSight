@@ -2,23 +2,20 @@ import React, { useState } from 'react';
 import {
   Eye,
   Lock,
-  Mail,
+  User,
   ShieldCheck,
   Stethoscope,
   UserCheck,
   Settings,
   AlertTriangle,
-  RotateCcw,
   BookOpen,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { api } from '../services/api';
 
 const DEMO_ACCOUNTS = [
   {
     role: 'Healthcare Worker',
-    email: 'worker@retisight.org',
-    name: 'Priya Nair, RN',
+    username: 'healthcare',
     desc: 'Patient intake, consent, 20D capture & IQA screening',
     icon: UserCheck,
     accent: 'border-teal-200 bg-teal-50/70 hover:bg-teal-100/70 text-teal-900',
@@ -26,8 +23,7 @@ const DEMO_ACCOUNTS = [
   },
   {
     role: 'Ophthalmologist',
-    email: 'doctor@retisight.org',
-    name: 'Dr. Arvind Menon, MD',
+    username: 'ophthalmologist',
     desc: 'Teleophthalmology queue, Grad-CAM, triage override',
     icon: Stethoscope,
     accent: 'border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100/70 text-indigo-900',
@@ -35,8 +31,7 @@ const DEMO_ACCOUNTS = [
   },
   {
     role: 'Administrator',
-    email: 'admin@retisight.org',
-    name: 'Sanjay Kulkarni',
+    username: 'admin',
     desc: 'Users, AI thresholds, model health & audit logs',
     icon: Settings,
     accent: 'border-slate-300 bg-slate-100/80 hover:bg-slate-200/70 text-slate-900',
@@ -46,18 +41,35 @@ const DEMO_ACCOUNTS = [
 
 export default function LoginPage({ onOpenGuide }) {
   const { login } = useAuth();
-  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
-  const [resetMsg, setResetMsg] = useState('');
 
-  const handleManualLogin = async (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
     setError(null);
+    const errors = {};
+    const trimmedUser = username.trim();
+    if (!trimmedUser || trimmedUser.length < 3) {
+      errors.username = 'Username or email must be at least 3 characters.';
+    } else if (/\s/.test(trimmedUser)) {
+      errors.username = 'Username or email cannot contain spaces.';
+    }
+    if (!password) {
+      errors.password = 'Password is required.';
+    } else if (password.length < 6) {
+      errors.password = 'Password must be at least 6 characters.';
+    }
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      return;
+    }
+    setFieldErrors({});
     setSubmitting(true);
     try {
-      await login({ email, password, isDemoQuickLogin: false });
+      await login({ email: trimmedUser, password, isDemoQuickLogin: false });
     } catch (err) {
       const status = err?.response?.status || 500;
       const code = err?.response?.data?.error_code || 'AUTH_ERROR';
@@ -68,11 +80,11 @@ export default function LoginPage({ onOpenGuide }) {
     }
   };
 
-  const handleQuickDemoLogin = async (demoEmail) => {
+  const handleQuickDemoLogin = async (demoUsername) => {
     setError(null);
     setSubmitting(true);
     try {
-      await login({ email: demoEmail, password: '', isDemoQuickLogin: true });
+      await login({ email: demoUsername, password: '', isDemoQuickLogin: true });
     } catch (err) {
       const status = err?.response?.status || 500;
       const code = err?.response?.data?.error_code || 'AUTH_ERROR';
@@ -81,12 +93,6 @@ export default function LoginPage({ onOpenGuide }) {
     } finally {
       setSubmitting(false);
     }
-  };
-
-  const handleResetDemo = () => {
-    api.resetDemoDatabase();
-    setResetMsg('Demo database restored to initial seed records.');
-    setTimeout(() => setResetMsg(''), 4000);
   };
 
   return (
@@ -99,7 +105,7 @@ export default function LoginPage({ onOpenGuide }) {
           <div>
             <span className="font-bold tracking-tight text-white text-lg">RetiSight</span>
             <span className="hidden sm:inline-block ml-2 text-xs px-2 py-0.5 rounded-full bg-teal-500/20 text-teal-200 border border-teal-400/30">
-              Clinical Triage v1.2
+              Clinical Triage
             </span>
           </div>
         </div>
@@ -126,41 +132,25 @@ export default function LoginPage({ onOpenGuide }) {
               Point-of-Care Retinal Triage &amp; Teleophthalmology
             </h1>
             <p className="mt-2 text-sm text-slate-600 leading-relaxed">
-              Integrated U-Net Image Quality Gatekeeper, CLAHE enhancement, EfficientNet-B3 multi-label detection
-              (DR, Glaucoma, AMD, Hypertensive Retinopathy), and Grad-CAM explainability.
+              Connected to MongoDB Cloud for patient intake, informed consent, retinal screening, teleophthalmology
+              review, and immutable audit logging.
             </p>
 
-            {/* Quick Demo Login Bar */}
+            {/* Temporary Quick Demo Login Bar */}
             <div className="mt-6">
-              <div className="flex items-center justify-between mb-3">
-                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Quick Demo Login (One-Click RBAC Switch)
-                </h2>
-                <button
-                  type="button"
-                  onClick={handleResetDemo}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-teal-700 transition cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  Reset Demo Data
-                </button>
-              </div>
-
-              {resetMsg && (
-                <div className="mb-3 px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
-                  {resetMsg}
-                </div>
-              )}
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
+                Quick Demo Login (Temporary)
+              </h2>
 
               <div className="grid grid-cols-1 gap-2.5">
                 {DEMO_ACCOUNTS.map((acc) => {
                   const Icon = acc.icon;
                   return (
                     <button
-                      key={acc.email}
+                      key={acc.username}
                       type="button"
                       disabled={submitting}
-                      onClick={() => handleQuickDemoLogin(acc.email)}
+                      onClick={() => handleQuickDemoLogin(acc.username)}
                       className={`w-full text-left p-3.5 rounded-xl border transition flex items-center justify-between gap-3 cursor-pointer disabled:opacity-60 ${acc.accent}`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
@@ -170,7 +160,7 @@ export default function LoginPage({ onOpenGuide }) {
                         <div className="min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
                             <span className="font-bold text-sm">{acc.role}</span>
-                            <span className="text-xs opacity-75 truncate">{acc.email}</span>
+                            <span className="text-xs font-mono opacity-75">{acc.username}</span>
                           </div>
                           <p className="text-xs opacity-80 mt-0.5 truncate">{acc.desc}</p>
                         </div>
@@ -213,23 +203,27 @@ export default function LoginPage({ onOpenGuide }) {
             </div>
           )}
 
-          <form onSubmit={handleManualLogin} className="mt-5 space-y-4">
+          <form onSubmit={handleLogin} noValidate className="mt-5 space-y-4">
             <div>
-              <label htmlFor="login-email" className="block text-sm font-semibold text-slate-700 mb-1.5">
-                Clinical Email
+              <label htmlFor="login-username" className="block text-sm font-semibold text-slate-700 mb-1.5">
+                Username or Email
               </label>
               <div className="relative">
-                <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
-                  id="login-email"
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="worker@retisight.org"
+                  id="login-username"
+                  type="text"
+                  autoComplete="username"
+                  value={username}
+                  onChange={(e) => {
+                    setUsername(e.target.value);
+                    if (fieldErrors.username) setFieldErrors((p) => ({ ...p, username: '' }));
+                  }}
+                  placeholder="healthcare / ophthalmologist / admin"
                   className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-teal-600"
                 />
               </div>
+              {fieldErrors.username && <p className="text-xs text-rose-600 mt-1">{fieldErrors.username}</p>}
             </div>
 
             <div>
@@ -241,15 +235,19 @@ export default function LoginPage({ onOpenGuide }) {
                 <input
                   id="login-password"
                   type="password"
-                  required
+                  autoComplete="current-password"
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (fieldErrors.password) setFieldErrors((p) => ({ ...p, password: '' }));
+                  }}
                   placeholder="••••••••••••"
                   className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-teal-600"
                 />
               </div>
+              {fieldErrors.password && <p className="text-xs text-rose-600 mt-1">{fieldErrors.password}</p>}
               <p className="text-xs text-slate-500 mt-1.5">
-                Demo password for manual testing: <code className="bg-slate-100 px-1.5 py-0.5 rounded">RetiSight@2026</code>
+                Shared password: <code className="bg-slate-100 px-1.5 py-0.5 rounded">retisight123</code>
               </p>
             </div>
 

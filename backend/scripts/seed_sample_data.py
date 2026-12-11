@@ -1,7 +1,6 @@
-"""Idempotent demo patient & screening seeder (runs ONLY when DEMO_MODE=true)."""
+"""Idempotent sample clinical data seeder for MongoDB (patients, screenings, audit logs)."""
 
 from datetime import timedelta
-import os
 from pathlib import Path
 import sys
 
@@ -14,25 +13,17 @@ from app.db import close_client, ensure_indexes, get_db  # noqa: E402
 from app.security import utc_now  # noqa: E402
 
 
-def seed_demo_data() -> int:
-    """Seed the demo patients and screenings shown in the frontend UI."""
+def seed() -> None:
     load_dotenv_into_environ()
     settings = get_settings()
-    if not settings.demo_mode:
-        print("ERROR: seed_demo_screenings.py can only run when DEMO_MODE=true.", file=sys.stderr)
-        return 1
-
     db = get_db()
     ensure_indexes(db)
+
     now = utc_now()
+    hours_ago = lambda h: now - timedelta(hours=h)
+    days_ago = lambda d: now - timedelta(days=d)
 
-    def hours_ago(h: float):
-        return now - timedelta(hours=h)
-
-    def days_ago(d: float):
-        return now - timedelta(days=d)
-
-    demo_patients = [
+    patients = [
         {
             "_id": "RS-PT-104821",
             "pseudonymous_id": "RS-PT-104821",
@@ -43,10 +34,9 @@ def seed_demo_data() -> int:
             "address": "14 Gandhi Nagar, Wardha, MH 442001",
             "medical_history": "Type 2 Diabetes Mellitus (12 yrs), Hypertension, blurred vision in OD",
             "registered_by": "usr_worker_01",
-            "registered_by_name": "Priya Nair, RN",
+            "registered_by_name": "Healthcare Worker",
             "created_at": days_ago(14),
             "updated_at": days_ago(2),
-            "demo": True,
         },
         {
             "_id": "RS-PT-209347",
@@ -58,10 +48,9 @@ def seed_demo_data() -> int:
             "address": "28 Temple Road, Sevagram, MH 442102",
             "medical_history": "Age-related central visual distortion, mild hyperlipidemia",
             "registered_by": "usr_worker_01",
-            "registered_by_name": "Priya Nair, RN",
+            "registered_by_name": "Healthcare Worker",
             "created_at": days_ago(12),
             "updated_at": days_ago(3),
-            "demo": True,
         },
         {
             "_id": "RS-PT-318504",
@@ -73,10 +62,9 @@ def seed_demo_data() -> int:
             "address": "9 Station Colony, Wardha, MH 442001",
             "medical_history": "Annual preventive diabetes screening; no ocular complaints",
             "registered_by": "usr_worker_01",
-            "registered_by_name": "Priya Nair, RN",
+            "registered_by_name": "Healthcare Worker",
             "created_at": days_ago(10),
             "updated_at": days_ago(1),
-            "demo": True,
         },
         {
             "_id": "RS-PT-447192",
@@ -88,10 +76,9 @@ def seed_demo_data() -> int:
             "address": "52 Krishi Bazar, Deoli, MH 442101",
             "medical_history": "Systemic hypertension (8 yrs), occasional morning headaches",
             "registered_by": "usr_worker_01",
-            "registered_by_name": "Priya Nair, RN",
+            "registered_by_name": "Healthcare Worker",
             "created_at": days_ago(8),
             "updated_at": days_ago(1),
-            "demo": True,
         },
         {
             "_id": "RS-PT-592038",
@@ -103,10 +90,9 @@ def seed_demo_data() -> int:
             "address": "7 Azad Chowk, Arvi, MH 442201",
             "medical_history": "Family history of primary open-angle glaucoma, Type 2 DM",
             "registered_by": "usr_worker_01",
-            "registered_by_name": "Priya Nair, RN",
+            "registered_by_name": "Healthcare Worker",
             "created_at": days_ago(5),
             "updated_at": hours_ago(8),
-            "demo": True,
         },
         {
             "_id": "RS-PT-673915",
@@ -117,15 +103,14 @@ def seed_demo_data() -> int:
             "phone": "+91 93710 74205",
             "address": "31 Civil Lines, Hingna, MH 441110",
             "medical_history": "Gestational diabetes history, routine annual checkup",
-            "registered_by": "usr_worker_02",
-            "registered_by_name": "Kiran Deshmukh, CHW",
+            "registered_by": "usr_worker_01",
+            "registered_by_name": "Healthcare Worker",
             "created_at": days_ago(4),
             "updated_at": days_ago(2),
-            "demo": True,
         },
     ]
 
-    demo_screenings = [
+    screenings = [
         {
             "_id": "SCR-84012",
             "patient_id": "RS-PT-104821",
@@ -133,10 +118,10 @@ def seed_demo_data() -> int:
             "status": "completed",
             "created_at": hours_ago(3),
             "created_by": "usr_worker_01",
-            "created_by_name": "Priya Nair, RN",
+            "created_by_name": "Healthcare Worker",
             "consent": {
                 "confirmed": True,
-                "confirmed_by": "Priya Nair, RN",
+                "confirmed_by": "Healthcare Worker",
                 "confirmed_by_id": "usr_worker_01",
                 "confirmed_at": hours_ago(3.05),
             },
@@ -167,19 +152,8 @@ def seed_demo_data() -> int:
                 "closed_at": None,
                 "closed_by": None,
             },
-            "override": None,
             "model_versions": {"iqa": "U-Net v1.0.4", "classifier": "EfficientNet-B3 v1.2.0"},
-            "image_meta": {
-                "filename": "RS-PT-104821_OD_fundus.jpg",
-                "size_bytes": 1842300,
-                "mime_type": "image/jpeg",
-                "source_type": "Smartphone 20D Capture",
-                "visual_seed": 101,
-            },
-            "image_uris": {},
-            "heatmap_uris": {},
-            "report_uri": None,
-            "demo": True,
+            "image_meta": {"filename": "RS-PT-104821_OD_fundus.jpg", "size_bytes": 1842300, "mime_type": "image/jpeg", "source_type": "Smartphone 20D Capture", "visual_seed": 101},
         },
         {
             "_id": "SCR-84011",
@@ -188,10 +162,10 @@ def seed_demo_data() -> int:
             "status": "completed",
             "created_at": hours_ago(3.2),
             "created_by": "usr_worker_01",
-            "created_by_name": "Priya Nair, RN",
+            "created_by_name": "Healthcare Worker",
             "consent": {
                 "confirmed": True,
-                "confirmed_by": "Priya Nair, RN",
+                "confirmed_by": "Healthcare Worker",
                 "confirmed_by_id": "usr_worker_01",
                 "confirmed_at": hours_ago(3.25),
             },
@@ -222,19 +196,8 @@ def seed_demo_data() -> int:
                 "closed_at": None,
                 "closed_by": None,
             },
-            "override": None,
             "model_versions": {"iqa": "U-Net v1.0.4", "classifier": "EfficientNet-B3 v1.2.0"},
-            "image_meta": {
-                "filename": "RS-PT-104821_OS_fundus.jpg",
-                "size_bytes": 1731900,
-                "mime_type": "image/jpeg",
-                "source_type": "Smartphone 20D Capture",
-                "visual_seed": 102,
-            },
-            "image_uris": {},
-            "heatmap_uris": {},
-            "report_uri": None,
-            "demo": True,
+            "image_meta": {"filename": "RS-PT-104821_OS_fundus.jpg", "size_bytes": 1731900, "mime_type": "image/jpeg", "source_type": "Smartphone 20D Capture", "visual_seed": 102},
         },
         {
             "_id": "SCR-83988",
@@ -243,10 +206,10 @@ def seed_demo_data() -> int:
             "status": "completed",
             "created_at": days_ago(1),
             "created_by": "usr_worker_01",
-            "created_by_name": "Priya Nair, RN",
+            "created_by_name": "Healthcare Worker",
             "consent": {
                 "confirmed": True,
-                "confirmed_by": "Priya Nair, RN",
+                "confirmed_by": "Healthcare Worker",
                 "confirmed_by_id": "usr_worker_01",
                 "confirmed_at": days_ago(1),
             },
@@ -271,7 +234,7 @@ def seed_demo_data() -> int:
                     "original_tier": "Moderate",
                     "new_tier": "High",
                     "overridden_by": "usr_doctor_01",
-                    "overridden_by_name": "Dr. Arvind Menon, MD",
+                    "overridden_by_name": "Ophthalmologist",
                     "overridden_at": hours_ago(14),
                     "reason": "Confluent soft macular drusen with pigmentary change warrants OCT evaluation.",
                 },
@@ -279,33 +242,15 @@ def seed_demo_data() -> int:
             "review": {
                 "status": "Reviewed",
                 "reviewer_id": "usr_doctor_01",
-                "reviewer_name": "Dr. Arvind Menon, MD",
+                "reviewer_name": "Ophthalmologist",
                 "reviewed_at": hours_ago(14),
-                "clinical_notes": "Macular drusen cluster noted centrally; upgraded to Referral Recommended for macula OCT and Amsler follow-up within 2 weeks.",
+                "clinical_notes": "Macular drusen cluster noted centrally; upgraded to Referral Recommended for macula OCT within 2 weeks.",
                 "final_referral_decision": "Refer to Retina Specialist (OCT within 14 days)",
                 "closed_at": None,
                 "closed_by": None,
             },
-            "override": {
-                "by": "usr_doctor_01",
-                "by_name": "Dr. Arvind Menon, MD",
-                "at": hours_ago(14),
-                "from_status": "Moderate Risk - Monitor",
-                "to_status": "Referral Recommended",
-                "reason": "Confluent soft macular drusen with pigmentary change warrants OCT evaluation.",
-            },
             "model_versions": {"iqa": "U-Net v1.0.4", "classifier": "EfficientNet-B3 v1.2.0"},
-            "image_meta": {
-                "filename": "RS-PT-209347_OD_amd.jpg",
-                "size_bytes": 2048100,
-                "mime_type": "image/jpeg",
-                "source_type": "Smartphone 20D Capture",
-                "visual_seed": 201,
-            },
-            "image_uris": {},
-            "heatmap_uris": {},
-            "report_uri": None,
-            "demo": True,
+            "image_meta": {"filename": "RS-PT-209347_OD_amd.jpg", "size_bytes": 2048100, "mime_type": "image/jpeg", "source_type": "Smartphone 20D Capture", "visual_seed": 201},
         },
         {
             "_id": "SCR-83952",
@@ -314,10 +259,10 @@ def seed_demo_data() -> int:
             "status": "completed",
             "created_at": days_ago(2),
             "created_by": "usr_worker_01",
-            "created_by_name": "Priya Nair, RN",
+            "created_by_name": "Healthcare Worker",
             "consent": {
                 "confirmed": True,
-                "confirmed_by": "Priya Nair, RN",
+                "confirmed_by": "Healthcare Worker",
                 "confirmed_by_id": "usr_worker_01",
                 "confirmed_at": days_ago(2),
             },
@@ -341,81 +286,15 @@ def seed_demo_data() -> int:
             "review": {
                 "status": "Closed",
                 "reviewer_id": "usr_doctor_01",
-                "reviewer_name": "Dr. Arvind Menon, MD",
+                "reviewer_name": "Ophthalmologist",
                 "reviewed_at": days_ago(1.5),
-                "clinical_notes": "Normal optic disc margins, intact foveal reflex, no hemorrhages or exudates. Routine annual rescreening advised.",
+                "clinical_notes": "Normal optic disc margins, intact foveal reflex. Routine annual rescreening advised.",
                 "final_referral_decision": "Routine Annual Screening (No Referral Needed)",
                 "closed_at": days_ago(1.5),
-                "closed_by": "Dr. Arvind Menon, MD",
+                "closed_by": "Ophthalmologist",
             },
-            "override": None,
             "model_versions": {"iqa": "U-Net v1.0.4", "classifier": "EfficientNet-B3 v1.2.0"},
-            "image_meta": {
-                "filename": "RS-PT-318504_OD_normal.jpg",
-                "size_bytes": 1624000,
-                "mime_type": "image/jpeg",
-                "source_type": "Smartphone 20D Capture",
-                "visual_seed": 301,
-            },
-            "image_uris": {},
-            "heatmap_uris": {},
-            "report_uri": None,
-            "demo": True,
-        },
-        {
-            "_id": "SCR-83951",
-            "patient_id": "RS-PT-318504",
-            "eye_side": "OS",
-            "status": "completed",
-            "created_at": days_ago(2.1),
-            "created_by": "usr_worker_01",
-            "created_by_name": "Priya Nair, RN",
-            "consent": {
-                "confirmed": True,
-                "confirmed_by": "Priya Nair, RN",
-                "confirmed_by_id": "usr_worker_01",
-                "confirmed_at": days_ago(2.1),
-            },
-            "iqa": {
-                "score": 89,
-                "accepted": True,
-                "code": "IQA_PASS",
-                "reason": "Optimal quality fundus capture",
-                "instruction": None,
-                "metrics": {"vessel_visibility": 90, "blur_score": 91, "brightness": 86, "contrast": 88, "glare_ratio": 4},
-            },
-            "probabilities": {"DR": 10.1, "Glaucoma": 9.8, "AMD": 7.4, "HR": 11.2},
-            "triage": {
-                "ai_status": "Low Risk - No Significant Finding",
-                "risk_tier": "Low",
-                "effective_status": "Low Risk - No Significant Finding",
-                "effective_tier": "Low",
-                "overridden": False,
-                "override_details": None,
-            },
-            "review": {
-                "status": "Closed",
-                "reviewer_id": "usr_doctor_01",
-                "reviewer_name": "Dr. Arvind Menon, MD",
-                "reviewed_at": days_ago(1.5),
-                "clinical_notes": "Unremarkable left eye fundus. Continue glycemic control.",
-                "final_referral_decision": "Routine Annual Screening (No Referral Needed)",
-                "closed_at": days_ago(1.5),
-                "closed_by": "Dr. Arvind Menon, MD",
-            },
-            "override": None,
-            "model_versions": {"iqa": "U-Net v1.0.4", "classifier": "EfficientNet-B3 v1.2.0"},
-            "image_meta": {
-                "filename": "RS-PT-318504_OS_normal.jpg",
-                "size_bytes": 1598400,
-                "mime_type": "image/jpeg",
-                "source_type": "Smartphone 20D Capture",
-                "visual_seed": 302,
-            },
-            "image_uris": {},
-            "heatmap_uris": {},
-            "report_uri": None,
-            "demo": True,
+            "image_meta": {"filename": "RS-PT-318504_OD_normal.jpg", "size_bytes": 1624000, "mime_type": "image/jpeg", "source_type": "Smartphone 20D Capture", "visual_seed": 301},
         },
         {
             "_id": "SCR-83920",
@@ -424,10 +303,10 @@ def seed_demo_data() -> int:
             "status": "rejected",
             "created_at": days_ago(3),
             "created_by": "usr_worker_01",
-            "created_by_name": "Priya Nair, RN",
+            "created_by_name": "Healthcare Worker",
             "consent": {
                 "confirmed": True,
-                "confirmed_by": "Priya Nair, RN",
+                "confirmed_by": "Healthcare Worker",
                 "confirmed_by_id": "usr_worker_01",
                 "confirmed_at": days_ago(3),
             },
@@ -436,7 +315,7 @@ def seed_demo_data() -> int:
                 "accepted": False,
                 "code": "IQA_BLUR",
                 "reason": "Insufficient sharpness / motion blur detected",
-                "instruction": "Image is blurred. Stabilize the smartphone adapter at ~50 mm working distance from the 20D lens and recapture.",
+                "instruction": "Image is blurred. Stabilize the smartphone adapter at ~50 mm working distance and recapture.",
                 "metrics": {"vessel_visibility": 38, "blur_score": 29, "brightness": 72, "contrast": 48, "glare_ratio": 7},
             },
             "probabilities": None,
@@ -458,19 +337,8 @@ def seed_demo_data() -> int:
                 "closed_at": None,
                 "closed_by": None,
             },
-            "override": None,
             "model_versions": {"iqa": "U-Net v1.0.4", "classifier": "EfficientNet-B3 v1.2.0"},
-            "image_meta": {
-                "filename": "RS-PT-447192_OS_blur.jpg",
-                "size_bytes": 1124000,
-                "mime_type": "image/jpeg",
-                "source_type": "Smartphone 20D Capture",
-                "visual_seed": 401,
-            },
-            "image_uris": {},
-            "heatmap_uris": {},
-            "report_uri": None,
-            "demo": True,
+            "image_meta": {"filename": "RS-PT-447192_OS_blur.jpg", "size_bytes": 1124000, "mime_type": "image/jpeg", "source_type": "Smartphone 20D Capture", "visual_seed": 401},
         },
         {
             "_id": "SCR-83921",
@@ -479,10 +347,10 @@ def seed_demo_data() -> int:
             "status": "completed",
             "created_at": days_ago(2.9),
             "created_by": "usr_worker_01",
-            "created_by_name": "Priya Nair, RN",
+            "created_by_name": "Healthcare Worker",
             "consent": {
                 "confirmed": True,
-                "confirmed_by": "Priya Nair, RN",
+                "confirmed_by": "Healthcare Worker",
                 "confirmed_by_id": "usr_worker_01",
                 "confirmed_at": days_ago(2.9),
             },
@@ -506,26 +374,15 @@ def seed_demo_data() -> int:
             "review": {
                 "status": "Reviewed",
                 "reviewer_id": "usr_doctor_01",
-                "reviewer_name": "Dr. Arvind Menon, MD",
+                "reviewer_name": "Ophthalmologist",
                 "reviewed_at": days_ago(1.8),
-                "clinical_notes": "Marked arteriolar narrowing and AV nicking consistent with Hypertensive Retinopathy; coordinate BP check.",
+                "clinical_notes": "Marked arteriolar narrowing and AV nicking consistent with Hypertensive Retinopathy.",
                 "final_referral_decision": "Refer to Ophthalmology + Physician BP Optimization",
                 "closed_at": None,
                 "closed_by": None,
             },
-            "override": None,
             "model_versions": {"iqa": "U-Net v1.0.4", "classifier": "EfficientNet-B3 v1.2.0"},
-            "image_meta": {
-                "filename": "RS-PT-447192_OS_retake.jpg",
-                "size_bytes": 1914000,
-                "mime_type": "image/jpeg",
-                "source_type": "Burst Best-Frame (Beta)",
-                "visual_seed": 402,
-            },
-            "image_uris": {},
-            "heatmap_uris": {},
-            "report_uri": None,
-            "demo": True,
+            "image_meta": {"filename": "RS-PT-447192_OS_retake.jpg", "size_bytes": 1914000, "mime_type": "image/jpeg", "source_type": "Burst Best-Frame (Beta)", "visual_seed": 402},
         },
         {
             "_id": "SCR-83899",
@@ -534,10 +391,10 @@ def seed_demo_data() -> int:
             "status": "rejected",
             "created_at": days_ago(4),
             "created_by": "usr_worker_01",
-            "created_by_name": "Priya Nair, RN",
+            "created_by_name": "Healthcare Worker",
             "consent": {
                 "confirmed": True,
-                "confirmed_by": "Priya Nair, RN",
+                "confirmed_by": "Healthcare Worker",
                 "confirmed_by_id": "usr_worker_01",
                 "confirmed_at": days_ago(4),
             },
@@ -546,7 +403,7 @@ def seed_demo_data() -> int:
                 "accepted": False,
                 "code": "IQA_GLARE",
                 "reason": "Severe corneal or 20D lens specular glare obscures retinal structures",
-                "instruction": "Excessive glare detected. Tilt the 20D lens slightly (~5-10 deg) off-axis, dim ambient room light, and recapture.",
+                "instruction": "Excessive glare detected. Tilt the 20D lens slightly (~5-10 deg) off-axis and recapture.",
                 "metrics": {"vessel_visibility": 55, "blur_score": 76, "brightness": 95, "contrast": 51, "glare_ratio": 38},
             },
             "probabilities": None,
@@ -568,19 +425,8 @@ def seed_demo_data() -> int:
                 "closed_at": None,
                 "closed_by": None,
             },
-            "override": None,
             "model_versions": {"iqa": "U-Net v1.0.4", "classifier": "EfficientNet-B3 v1.2.0"},
-            "image_meta": {
-                "filename": "RS-PT-592038_OD_glare.png",
-                "size_bytes": 2310000,
-                "mime_type": "image/png",
-                "source_type": "Smartphone 20D Capture",
-                "visual_seed": 501,
-            },
-            "image_uris": {},
-            "heatmap_uris": {},
-            "report_uri": None,
-            "demo": True,
+            "image_meta": {"filename": "RS-PT-592038_OD_glare.png", "size_bytes": 2310000, "mime_type": "image/png", "source_type": "Smartphone 20D Capture", "visual_seed": 501},
         },
         {
             "_id": "SCR-83900",
@@ -589,10 +435,10 @@ def seed_demo_data() -> int:
             "status": "completed",
             "created_at": days_ago(3.9),
             "created_by": "usr_worker_01",
-            "created_by_name": "Priya Nair, RN",
+            "created_by_name": "Healthcare Worker",
             "consent": {
                 "confirmed": True,
-                "confirmed_by": "Priya Nair, RN",
+                "confirmed_by": "Healthcare Worker",
                 "confirmed_by_id": "usr_worker_01",
                 "confirmed_at": days_ago(3.9),
             },
@@ -623,19 +469,8 @@ def seed_demo_data() -> int:
                 "closed_at": None,
                 "closed_by": None,
             },
-            "override": None,
             "model_versions": {"iqa": "U-Net v1.0.4", "classifier": "EfficientNet-B3 v1.2.0"},
-            "image_meta": {
-                "filename": "RS-PT-592038_OD_glaucoma.jpg",
-                "size_bytes": 1882000,
-                "mime_type": "image/jpeg",
-                "source_type": "Smartphone 20D Capture",
-                "visual_seed": 502,
-            },
-            "image_uris": {},
-            "heatmap_uris": {},
-            "report_uri": None,
-            "demo": True,
+            "image_meta": {"filename": "RS-PT-592038_OD_glaucoma.jpg", "size_bytes": 1882000, "mime_type": "image/jpeg", "source_type": "Smartphone 20D Capture", "visual_seed": 502},
         },
         {
             "_id": "SCR-83855",
@@ -643,12 +478,12 @@ def seed_demo_data() -> int:
             "eye_side": "OD",
             "status": "completed",
             "created_at": days_ago(3.5),
-            "created_by": "usr_worker_02",
-            "created_by_name": "Kiran Deshmukh, CHW",
+            "created_by": "usr_worker_01",
+            "created_by_name": "Healthcare Worker",
             "consent": {
                 "confirmed": True,
-                "confirmed_by": "Kiran Deshmukh, CHW",
-                "confirmed_by_id": "usr_worker_02",
+                "confirmed_by": "Healthcare Worker",
+                "confirmed_by_id": "usr_worker_01",
                 "confirmed_at": days_ago(3.5),
             },
             "iqa": {
@@ -678,19 +513,8 @@ def seed_demo_data() -> int:
                 "closed_at": None,
                 "closed_by": None,
             },
-            "override": None,
             "model_versions": {"iqa": "U-Net v1.0.4", "classifier": "EfficientNet-B3 v1.2.0"},
-            "image_meta": {
-                "filename": "RS-PT-673915_OD_dr.jpg",
-                "size_bytes": 1756000,
-                "mime_type": "image/jpeg",
-                "source_type": "Smartphone 20D Capture",
-                "visual_seed": 601,
-            },
-            "image_uris": {},
-            "heatmap_uris": {},
-            "report_uri": None,
-            "demo": True,
+            "image_meta": {"filename": "RS-PT-673915_OD_dr.jpg", "size_bytes": 1756000, "mime_type": "image/jpeg", "source_type": "Smartphone 20D Capture", "visual_seed": 601},
         },
         {
             "_id": "SCR-83842",
@@ -698,12 +522,12 @@ def seed_demo_data() -> int:
             "eye_side": "OS",
             "status": "completed",
             "created_at": days_ago(3.6),
-            "created_by": "usr_worker_02",
-            "created_by_name": "Kiran Deshmukh, CHW",
+            "created_by": "usr_worker_01",
+            "created_by_name": "Healthcare Worker",
             "consent": {
                 "confirmed": True,
-                "confirmed_by": "Kiran Deshmukh, CHW",
-                "confirmed_by_id": "usr_worker_02",
+                "confirmed_by": "Healthcare Worker",
+                "confirmed_by_id": "usr_worker_01",
                 "confirmed_at": days_ago(3.6),
             },
             "iqa": {
@@ -726,58 +550,35 @@ def seed_demo_data() -> int:
             "review": {
                 "status": "Closed",
                 "reviewer_id": "usr_doctor_01",
-                "reviewer_name": "Dr. Arvind Menon, MD",
+                "reviewer_name": "Ophthalmologist",
                 "reviewed_at": days_ago(2.5),
                 "clinical_notes": "Left eye normal; right eye referred for NPDR confirmation.",
                 "final_referral_decision": "Monitor OS while treating OD",
                 "closed_at": days_ago(2.5),
-                "closed_by": "Dr. Arvind Menon, MD",
+                "closed_by": "Ophthalmologist",
             },
-            "override": None,
             "model_versions": {"iqa": "U-Net v1.0.4", "classifier": "EfficientNet-B3 v1.2.0"},
-            "image_meta": {
-                "filename": "RS-PT-673915_OS_normal.jpg",
-                "size_bytes": 1689000,
-                "mime_type": "image/jpeg",
-                "source_type": "Smartphone 20D Capture",
-                "visual_seed": 602,
-            },
-            "image_uris": {},
-            "heatmap_uris": {},
-            "report_uri": None,
-            "demo": True,
+            "image_meta": {"filename": "RS-PT-673915_OS_normal.jpg", "size_bytes": 1689000, "mime_type": "image/jpeg", "source_type": "Smartphone 20D Capture", "visual_seed": 602},
         },
     ]
 
     try:
-        pt_inserted = 0
-        pt_skipped = 0
-        for p in demo_patients:
-            if db["patients"].find_one({"_id": p["_id"]}, {"_id": 1}):
-                pt_skipped += 1
-            else:
+        pt_ins = 0
+        for p in patients:
+            if not db["patients"].find_one({"_id": p["_id"]}):
                 db["patients"].insert_one(p)
-                pt_inserted += 1
+                pt_ins += 1
 
-        scr_inserted = 0
-        scr_skipped = 0
-        for s in demo_screenings:
-            if db["screenings"].find_one({"_id": s["_id"]}, {"_id": 1}):
-                scr_skipped += 1
-            else:
+        sc_ins = 0
+        for s in screenings:
+            if not db["screenings"].find_one({"_id": s["_id"]}):
                 db["screenings"].insert_one(s)
-                scr_skipped += 0
-                scr_inserted += 1
+                sc_ins += 1
 
-        print(
-            f"Demo patients: {pt_inserted} inserted, {pt_skipped} existing | "
-            f"Demo screenings: {scr_inserted} inserted, {scr_skipped} existing."
-        )
-        return 0
+        print(f"Sample data seeded into '{settings.db_name}': {pt_ins} patients inserted, {sc_ins} screenings inserted.")
     finally:
         close_client()
 
 
 if __name__ == "__main__":
-    raise SystemExit(seed_demo_data())
-
+    seed()

@@ -18,7 +18,7 @@ import {
   Server,
 } from 'lucide-react';
 import { api } from '../services/api';
-import { ROLES } from '../services/mockBackend';
+import { ROLES } from '../utils/clinical';
 import { useAuth } from '../context/AuthContext';
 
 export default function AdminPage() {
@@ -37,6 +37,7 @@ export default function AdminPage() {
     facility: '',
   });
   const [userError, setUserError] = useState(null);
+  const [userFieldErrors, setUserFieldErrors] = useState({});
 
   // Stats & Settings state
   const [stats, setStats] = useState(null);
@@ -85,6 +86,7 @@ export default function AdminPage() {
       facility: 'Rural Community Clinic',
     });
     setUserError(null);
+    setUserFieldErrors({});
     setUserModalOpen(true);
   };
 
@@ -98,26 +100,68 @@ export default function AdminPage() {
       facility: u.facility,
     });
     setUserError(null);
+    setUserFieldErrors({});
     setUserModalOpen(true);
+  };
+
+  const validateUserForm = () => {
+    const errors = {};
+    const name = (userForm.name || '').trim();
+    if (name.length < 2 || name.length > 120) {
+      errors.name = 'Full name is required (2–120 characters).';
+    }
+    if (!editingUser) {
+      const email = (userForm.email || '').trim().toLowerCase();
+      if (!/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(email)) {
+        errors.email = 'Please enter a valid email address (e.g. doctor@clinic.org).';
+      }
+      if (!userForm.password || userForm.password.length < 8) {
+        errors.password = 'Password must be at least 8 characters.';
+      } else if (userForm.password !== userForm.password.trim()) {
+        errors.password = 'Password cannot start or end with spaces.';
+      }
+    }
+    if (!Object.values(ROLES).includes(userForm.role)) {
+      errors.role = 'Please select a valid clinical role.';
+    }
+    if ((userForm.facility || '').length > 120) {
+      errors.facility = 'Facility name must not exceed 120 characters.';
+    }
+    return errors;
   };
 
   const handleSaveUser = async (e) => {
     e.preventDefault();
     setUserError(null);
+    const clientErrors = validateUserForm();
+    if (Object.keys(clientErrors).length > 0) {
+      setUserFieldErrors(clientErrors);
+      return;
+    }
+    setUserFieldErrors({});
     try {
       if (editingUser) {
         await api.updateUser(editingUser.id, {
-          name: userForm.name,
+          name: userForm.name.trim(),
           role: userForm.role,
-          facility: userForm.facility,
+          facility: userForm.facility.trim(),
         });
       } else {
-        await api.createUser(userForm);
+        await api.createUser({
+          ...userForm,
+          name: userForm.name.trim(),
+          email: userForm.email.trim().toLowerCase(),
+          facility: userForm.facility.trim(),
+        });
       }
       setUserModalOpen(false);
       loadAllAdminData();
     } catch (err) {
-      setUserError(err?.response?.data?.message || 'Failed to save user.');
+      const data = err?.response?.data || {};
+      if (data.field_errors) {
+        setUserFieldErrors(data.field_errors);
+      }
+      setUserError(data.message || 'Failed to save user.');
     }
   };
 
@@ -133,6 +177,18 @@ export default function AdminPage() {
   const handleSaveSettings = async (e) => {
     e.preventDefault();
     if (!settingsForm) return;
+    if (settingsForm.tierCutoffs.moderate >= settingsForm.tierCutoffs.high) {
+      setSettingsBanner('Validation error: Moderate risk cut-off must be lower than High risk cut-off.');
+      return;
+    }
+    if (settingsForm.claheClipLimit < 1 || settingsForm.claheClipLimit > 10) {
+      setSettingsBanner('Validation error: CLAHE clip limit must be between 1.0 and 10.0.');
+      return;
+    }
+    if (settingsForm.sessionTimeoutMinutes < 1 || settingsForm.sessionTimeoutMinutes > 120) {
+      setSettingsBanner('Validation error: Session timeout must be between 1 and 120 minutes.');
+      return;
+    }
     try {
       const res = await api.updateSettings(settingsForm);
       setSettingsForm(res.data);
@@ -140,8 +196,8 @@ export default function AdminPage() {
       setSettingsBanner('Clinical thresholds & pipeline parameters saved (audit logged).');
       setTimeout(() => setSettingsBanner(''), 4000);
       loadAllAdminData();
-    } catch {
-      setSettingsBanner('Failed to save settings.');
+    } catch (err) {
+      setSettingsBanner(err?.response?.data?.message || 'Failed to save settings.');
     }
   };
 
@@ -694,39 +750,39 @@ export default function AdminPage() {
               </div>
             )}
 
-            <form onSubmit={handleSaveUser} className="mt-4 space-y-3.5">
+            <form onSubmit={handleSaveUser} noValidate className="mt-4 space-y-3.5">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">Full Name *</label>
                 <input
                   type="text"
-                  required
                   value={userForm.name}
                   onChange={(e) => setUserForm({ ...userForm, name: e.target.value })}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
                 />
+                {userFieldErrors.name && <p className="text-xs text-rose-600 mt-1">{userFieldErrors.name}</p>}
               </div>
               {!editingUser && (
                 <>
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Email *</label>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Email Address *</label>
                     <input
                       type="email"
-                      required
                       value={userForm.email}
                       onChange={(e) => setUserForm({ ...userForm, email: e.target.value })}
+                      placeholder="doctor@clinic.org"
                       className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
                     />
+                    {userFieldErrors.email && <p className="text-xs text-rose-600 mt-1">{userFieldErrors.email}</p>}
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">Temporary Password (min 8 chars) *</label>
                     <input
                       type="password"
-                      required
-                      minLength={8}
                       value={userForm.password}
                       onChange={(e) => setUserForm({ ...userForm, password: e.target.value })}
                       className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
                     />
+                    {userFieldErrors.password && <p className="text-xs text-rose-600 mt-1">{userFieldErrors.password}</p>}
                   </div>
                 </>
               )}
@@ -741,6 +797,7 @@ export default function AdminPage() {
                   <option value={ROLES.OPHTHALMOLOGIST}>{ROLES.OPHTHALMOLOGIST}</option>
                   <option value={ROLES.ADMIN}>{ROLES.ADMIN}</option>
                 </select>
+                {userFieldErrors.role && <p className="text-xs text-rose-600 mt-1">{userFieldErrors.role}</p>}
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">Clinic / Facility</label>
@@ -750,6 +807,7 @@ export default function AdminPage() {
                   onChange={(e) => setUserForm({ ...userForm, facility: e.target.value })}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
                 />
+                {userFieldErrors.facility && <p className="text-xs text-rose-600 mt-1">{userFieldErrors.facility}</p>}
               </div>
 
               <div className="pt-2 flex justify-end gap-2">

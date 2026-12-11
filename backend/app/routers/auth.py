@@ -26,9 +26,9 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 DEMO_QUICK_LOGIN_EMAILS = frozenset(
     {
-        "worker@retisight.org",
-        "doctor@retisight.org",
-        "admin@retisight.org",
+        "healthcare",
+        "ophthalmologist",
+        "admin",
     }
 )
 MAX_FAILED_LOGINS = 5
@@ -41,7 +41,7 @@ def login(
     request: Request,
     db: Database = Depends(get_db),
 ) -> LoginResponse:
-    """Authenticate a user with credentials (or demo quick-login when DEMO_MODE=true)."""
+    """Authenticate a user with username/email and password (or quick login when DEMO_MODE=true)."""
     settings = get_settings()
     ip = get_client_ip(request)
     now = utc_now()
